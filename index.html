@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Орден Забытого Трона: Прототип</title>
+    <style>
+        html, body {
+            margin: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #000;
+            font-family: sans-serif;
+            touch-action: none;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        #instructions {
+            position: fixed;
+            z-index: 10;
+            top: max(12px, env(safe-area-inset-top));
+            left: 12px;
+            max-width: calc(100% - 24px);
+            color: white;
+            background: rgba(0, 0, 0, 0.65);
+            padding: 10px 14px;
+            border-radius: 8px;
+            pointer-events: none;
+        }
+
+        #instructions h1 {
+            margin: 0 0 5px;
+            font-size: 18px;
+        }
+
+        #instructions p {
+            margin: 4px 0;
+            font-size: 14px;
+        }
+
+        #joystick {
+            position: fixed;
+            z-index: 20;
+            left: 24px;
+            bottom: max(24px, env(safe-area-inset-bottom));
+            width: 130px;
+            height: 130px;
+            border: 2px solid rgba(255, 255, 255, 0.35);
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.08);
+            display: none;
+        }
+
+        #stick {
+            position: absolute;
+            left: 45px;
+            top: 45px;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.7);
+        }
+
+        #attack {
+            position: fixed;
+            z-index: 20;
+            right: 28px;
+            bottom: calc(max(24px, env(safe-area-inset-bottom)) + 20px);
+            width: 86px;
+            height: 86px;
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: white;
+            background: rgba(180, 40, 40, 0.75);
+            font-size: 18px;
+            font-weight: bold;
+            display: none;
+        }
+
+        @media (hover: none) and (pointer: coarse) {
+            #joystick,
+            #attack {
+                display: block;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="instructions">
+        <h1>Босс 1: Страж Врат</h1>
+        <p>Коснитесь экрана для начала</p>
+        <p>Джойстик — движение | Второй участок экрана — обзор | Кнопка — удар</p>
+    </div>
+
+    <div id="joystick"><div id="stick"></div></div>
+    <button id="attack">УДАР</button>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x111111);
+
+        const camera = new THREE.PerspectiveCamera(
+            75,
+            window.innerWidth / window.innerHeight,
+            0.1,
+            1000
+        );
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        const light = new THREE.DirectionalLight(0xffffff, 1);
+        light.position.set(0, 10, 5);
+        scene.add(light);
+        scene.add(new THREE.AmbientLight(0x404040));
+
+        const floor = new THREE.Mesh(
+            new THREE.PlaneGeometry(50, 50),
+            new THREE.MeshPhongMaterial({ color: 0x333333 })
+        );
+        floor.rotation.x = -Math.PI / 2;
+        scene.add(floor);
+
+        const boss = new THREE.Mesh(
+            new THREE.BoxGeometry(2, 4, 2),
+            new THREE.MeshPhongMaterial({ color: 0xff0000 })
+        );
+        boss.position.set(0, 2, -10);
+        scene.add(boss);
+
+        const controls = new PointerLockControls(camera, document.body);
+
+        const isTouchDevice =
+            window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+
+        document.addEventListener('click', () => {
+            if (!isTouchDevice) controls.lock();
+        });
+
+        let moveForward = false;
+        let moveBackward = false;
+        let moveLeft = false;
+        let moveRight = false;
+
+        document.addEventListener('keydown', event => {
+            if (event.code === 'KeyW') moveForward = true;
+            if (event.code === 'KeyS') moveBackward = true;
+            if (event.code === 'KeyA') moveLeft = true;
+            if (event.code === 'KeyD') moveRight = true;
+        });
+
+        document.addEventListener('keyup', event => {
+            if (event.code === 'KeyW') moveForward = false;
+            if (event.code === 'KeyS') moveBackward = false;
+            if (event.code === 'KeyA') moveLeft = false;
+            if (event.code === 'KeyD') moveRight = false;
+        });
+
+        const joystick = document.getElementById('joystick');
+        const stick = document.getElementById('stick');
+        let joystickPointer = null;
+        let joystickX = 0;
+        let joystickY = 0;
+
+        function updateJoystick(clientX, clientY) {
+            const rect = joystick.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            const maxDistance = rect.width * 0.35;
+
+            let dx = clientX - centerX;
+            let dy = clientY - centerY;
+            const distance = Math.hypot(dx, dy);
+
+            if (distance > maxDistance) {
+                dx = dx / distance * maxDistance;
+                dy = dy / distance * maxDistance;
+            }
+
+            stick.style.transform = `translate(${dx}px, ${dy}px)`;
+            joystickX = dx / maxDistance;
+            joystickY = dy / maxDistance;
+
+            moveForward = joystickY < -0.25;
+            moveBackward = joystickY > 0.25;
+            moveLeft = joystickX < -0.25;
+            moveRight = joystickX > 0.25;
+        }
+
+        joystick.addEventListener('pointerdown', event => {
+            joystickPointer = event.pointerId;
+            joystick.setPointerCapture(event.pointerId);
+            updateJoystick(event.clientX, event.clientY);
+        });
+
+        joystick.addEventListener('pointermove', event => {
+            if (event.pointerId === joystickPointer) {
+                updateJoystick(event.clientX, event.clientY);
+            }
+        });
+
+        function resetJoystick(event) {
+            if (event.pointerId !== joystickPointer) return;
+
+            joystickPointer = null;
+            joystickX = 0;
+            joystickY = 0;
+            moveForward = false;
+            moveBackward = false;
+            moveLeft = false;
+            moveRight = false;
+            stick.style.transform = 'translate(0px, 0px)';
+        }
+
+        joystick.addEventListener('pointerup', resetJoystick);
+        joystick.addEventListener('pointercancel', resetJoystick);
+
+        let lookPointer = null;
+        let previousLookX = 0;
+        let previousLookY = 0;
+        const lookSensitivity = 0.0025;
+
+        renderer.domElement.addEventListener('pointerdown', event => {
+            if (!isTouchDevice || event.target !== renderer.domElement) return;
+            if (event.clientX < window.innerWidth * 0.35) return;
+
+            lookPointer = event.pointerId;
+            previousLookX = event.clientX;
+            previousLookY = event.clientY;
+            renderer.domElement.setPointerCapture(event.pointerId);
+        });
+
+        renderer.domElement.addEventListener('pointermove', event => {
+            if (!isTouchDevice || event.pointerId !== lookPointer) return;
+
+            const dx = event.clientX - previousLookX;
+            const dy = event.clientY - previousLookY;
+
+            controls.rotateLeft(-dx * lookSensitivity);
+            controls.rotateUp(-dy * lookSensitivity);
+
+            previousLookX = event.clientX;
+            previousLookY = event.clientY;
+        });
+
+        renderer.domElement.addEventListener('pointerup', event => {
+            if (event.pointerId === lookPointer) lookPointer = null;
+        });
+
+        document.getElementById('attack').addEventListener('pointerdown', event => {
+            event.preventEvent ? event.preventEvent() : event.preventDefault();
+            boss.material.color.setHex(
+                boss.material.color.getHex() === 0xff0000 ? 0xffaa00 : 0xff0000
+            );
+        });
+
+        camera.position.set(0, 1.7, 5);
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (moveForward) controls.moveForward(0.1);
+            if (moveBackward) controls.moveForward(-0.1);
+            if (moveLeft) controls.moveRight(-0.1);
+            if (moveRight) controls.moveRight(0.1);
+
+            boss.rotation.y += 0.01;
+            boss.position.x = Math.sin(Date.now() * 0.002) * 5;
+
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
